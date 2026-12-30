@@ -36,6 +36,23 @@ market_f <- function(){
     mkt_iter[t,p]       <<- 1
     res_demand          <<- demand[t,p]
     update_mkt_share    <<- mkt_share[,t,p]
+    
+    ## Moratorium
+    if(flag_moratorium==1){
+        mor_mult <- rep(1, length(update_mkt_share))
+        punished <- which(t <= ban_until[,p])
+        if(length(punished)>0){
+            mor_mult[punished] <- (1 - moratorium_penalty)
+        }
+        update_mkt_share <- update_mkt_share * mor_mult
+        
+        # renormalize effective shares to keep total demand allocated (shifts demand to non-punished firms)
+        tot_eff <- sum(update_mkt_share)
+        if(tot_eff > 0){
+            update_mkt_share <- update_mkt_share / tot_eff
+        }
+    }
+    
     res_output          <<- p_output[,t,p]
     temp_sales          <<- p_sales[,t,p] #is already full of zeros
     

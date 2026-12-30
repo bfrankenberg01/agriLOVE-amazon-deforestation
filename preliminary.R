@@ -17,25 +17,55 @@ preliminary_f <- function(){
         }
     }
     
+    world[,,t,p] <<- world[,,t-1,p]
+    agri[,,t,p] <<- agri[,,t-1,p]
     
-    # World and agriculture
-    world[,,t,p] <<- world[,,t-1,p]                 # inerith distribution of properties from previous period (changes to property happen in the entry module, at the end of any period)
-    agri[,,t,p] <<- agri[,,t-1,p]                   # inerith type of agriculture from previous period (switching happens at the end of every period)
+    grabbed_land[,,t,p] <<- grabbed_land[,,t-1,p]
+    grab_age[,,t,p]     <<- grab_age[,,t-1,p]
+    lg_embargo[,,t,p]   <<- lg_embargo[,,t-1,p]
+    lg_embargo_age[,,t,p] <<- lg_embargo_age[,,t-1,p]
     
-    # Turn wastelands into forests
+    if(flag_land_grabbing==1){
+        sold_pos <- which(cells_on_sale_LG[, "active", p] == 1)
+        if(length(sold_pos)>0){
+            cells_on_sale_LG[sold_pos, "sold_this_period", p] <<- 0
+        }
+    }
+    
+    if(flag_land_grabbing==1){
+        emb_cells <- which(lg_embargo[,,t,p] == 1, arr.ind = TRUE)
+        if(nrow(emb_cells) > 0){
+            for(ei in 1:nrow(emb_cells)){
+                ii <- emb_cells[ei, "row"]
+                kk <- emb_cells[ei, "col"]
+                lg_embargo_age[ii,kk,t,p] <<- lg_embargo_age[ii,kk,t,p] + 1
+                world[ii,kk,t,p] <<- 9999
+                agri[ii,kk,t,p]  <<- 0
+                if(lg_embargo_age[ii,kk,t,p] >= T_embargo_LG){
+                    lg_embargo[ii,kk,t,p]     <<- 0
+                    lg_embargo_age[ii,kk,t,p] <<- 0
+                    world[ii,kk,t,p]          <<- 0
+                    agri[ii,kk,t,p]           <<- 0
+                }
+            }
+        }
+    }
+    
     if(t>time_to_forest){
-        wasteland_coord <<- which(world[,,t,p]==9999, arr.ind = T) #get all forests coordinates
+        wasteland_coord <<- which(world[,,t,p]==9999, arr.ind = T)
         if(nrow(wasteland_coord)!=0){
-            for(o in 1:nrow(wasteland_coord)){ #scroll forests
-                if(!any(world[wasteland_coord[o,"row"],wasteland_coord[o,"col"],t:(t-time_to_forest),p]!=9999)){#if enough periods have passed, turn into forest
+            for(o in 1:nrow(wasteland_coord)){
+                if(lg_embargo[wasteland_coord[o,"row"],wasteland_coord[o,"col"],t,p] == 0 && !any(world[wasteland_coord[o,"row"],wasteland_coord[o,"col"],t:(t-time_to_forest),p]!=9999)){
                     world[wasteland_coord[o,"row"],wasteland_coord[o,"col"],t,p] <<- 0
                     loss[wasteland_coord[o,"row"],wasteland_coord[o,"col"],t,p] <<- 0
+                    if(exists("last_deforest")){
+                        last_deforest[wasteland_coord[o,"row"],wasteland_coord[o,"col"],p] <<- NA_integer_
+                    }
                 } 
             }
         }
     }
     
-    #rate of growth of productivity, we increase wage and price of land at this rate
     if(t==2){
         prod_growth <<- 0.1
     }else{
@@ -47,31 +77,26 @@ preliminary_f <- function(){
     }else{
         wage_shock  <<- log(sum(L[,,t-1,p])) - log(sum(L[,,t-2,p]))
     }
-   
-    # Evolution of demand and wages
-    demand_noise[t,p] <<- rnorm(1,0,0.01)
-    demand[t,p]       <<- (demand[t-1,p] + demand_rate)*(1 + demand_noise[t,p]) #linear demand
-    wage[t,p]         <<- wage[t-1,p]*(1+prod_growth)*(1+eps_wage*wage_shock)
     
+    demand_noise[t,p] <<- rnorm(1,0,0.01)
+    demand[t,p]       <<- (demand[t-1,p] + demand_rate)*(1 + demand_noise[t,p])
     
     if(flag_climate==2){
         demand[t,p] <<- as.numeric(baseline_climate_demand[baseline_climate_demand$time==t & baseline_climate_demand$mc==p,"demand"] )
     }
     
-    # Update existing producers
     z <<- 1
     for (z in 1:dim(existing_producers)[1]){
         property <<- which(world[,,t,p]==z, arr.ind = T)
-        if(nrow(property)==0){                                # if z producers do not have properties (has defaulted in the past or not born yet)
+        if(nrow(property)==0){
             existing_producers[z,t,p]   <<- 0
             n_property[z,t,p]           <<- 0 
         }else{
-            existing_producers[z,t,p]   <<- 1                 # active producer
-            n_property[z,t,p]           <<- nrow(property)    # compure number of properties for each farmer
+            existing_producers[z,t,p]   <<- 1
+            n_property[z,t,p]           <<- nrow(property)
         }
     }
     
-    # How many forests this period?
     forests[t,p] <<- sum(world[,,t,p]==0)
     if(forests[t,p]==(x*y)){
         print(paste("WARNING: World is covered with forests at time ",t, ": Welcome to the jungle.", sep = ""))
@@ -81,9 +106,7 @@ preliminary_f <- function(){
     if(wastelands[t,p]==(x*y)){
         print(paste("WARNING: World is covered with wastelands at time ",t, sep = ""))
     }
-    # Where are the forests?
-    non_forest_pos         <- which(world[,,t,1]!=0, arr.ind = T) 
-    
+    non_forest_pos <- which(world[,,t,1]!=0, arr.ind = T) 
     
     if(flag_def_policy!=0){
         agri_share_def[t,p] <<- sum(agri[,,t,p]==2)/sum(agri[,,t,p]!=0)
@@ -93,19 +116,4 @@ preliminary_f <- function(){
             }
         }
     }
-    
-    #if(flag_conv_tax==1|flag_conv_tax==2){ #if no more sustainables, suspend policy
-    #    if((flag_conv_tax==1)&(t==2)){
-    #        flag_conv_tax<<-1
-    #    }
-    #    if((flag_conv_tax==2)&(t==2)){
-    #        print("yo")
-    #        flag_conv_tax<<-2
-    #    }
-    #    if(sum(agri[,,t,p]==2)==0){
-    #        print("POLICY SUPPRESSED")
-    #        flag_conv_tax <<- 0
-    #    }
-    #}
-    
 }

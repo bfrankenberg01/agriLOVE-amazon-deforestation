@@ -28,6 +28,14 @@ world[,,1,][which(world[,,1,]!=0, arr.ind = T)] <- sample(init_land, (x*y-nrow(f
 existing_producers[1:sum(init_land!=0),1,]  <- 1                                # gives the position of producers still existing: if 1 existing, 0 otherwise 
 mkt_share[1:sum(init_land!=0),1,]           <- 1/((x*y) - nrow(forest_pos_loc))
 
+# --- Environmental enforcement: initial forest set (t=1) ---
+if(exists("forest0_mask")){
+    forest0_mask[,,] <- (world[,,1,] == 0)
+}
+if(exists("last_deforest")){
+    last_deforest[,,] <- NA_integer_
+}
+
 #### Global Settings (equal along celles)
 
 profit[,,1,]                <- 0

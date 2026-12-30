@@ -1,16 +1,34 @@
 #PARAMETERS 
 
 # Labor
-alpha               <- 0.8                  # labor share in production
+alpha               <- 0.35 #era 0.7                  # labor share in production
 labor_eps           <- 0.05                 # labor sensitivity to unfilled demand (to remove)
 ud_sens             <- 0.3                  # labor sensitivity to unfilled demand
-wealth_buffer       <- 0.7                  # maximum share of liquid assets invested to hire labor
+wealth_buffer       <- 0.7                  # maximum share of liquid assets invested to hire inputs
+max_labor           <- 0.5 
 
 # Market Behavior
-eps_price           <- 0.02                 # price sensitivity to excess demand
+eps_price           <- 0.007 #era 0.005                 # price sensitivity to excess demand
 eps_share           <- 0.5                  # replicator dynamics sensitivity
 omega_cost          <- 0.05                 # weight of unit cost in fitness
 omega_unfilled      <- 1-omega_cost         # weight of unfilled demand in fitness
+
+# Capital 
+eps_K              <- 0.3     # sensitivity of firm-level capital to unfilled demand (legacy, not used)
+K_max              <- 0.5     # per-cell cap on installed capital stock
+rk_init            <- 10      # kept for backward compatibility; rK now comes from the capital-good sector
+eta_input          <- 0.7     # elasticity of desired K/L ratio to relative prices
+expected_demand_H  <- 5       # window (H) for expected demand growth calculation (unused)
+delta_K            <- 0.03 #era 0.05     # partial depreciation rate of installed capital
+mu_cap             <- 0.50    # fixed markup of the capital-good monopolist
+B_cap_init         <- 1       # initial productivity of the capital-good monopolist
+phi_RD_K           <- 0.05   # share of monopoly profits devoted to R&D
+zeta_RD_K          <- 0.1       # tunes innovation-success probability in the capital-good sector (IOTA de AGRI)
+gamma_K            <- 1       # Tunes investment - to remove in future (or endogenize)
+B_gain_min         <- -0.15   # lower bound of beta distribution
+B_gain_max         <-  0.15 #era 0.2  # upper bound of beta distribution
+B_alpha            <- 2
+B_beta             <- 2
 
 # Miscellaneous
 demand_rate         <- 4                    # rate of growth of demand #3 
@@ -27,9 +45,24 @@ ergodic_trans       <- 100                  # transient for non ergodic processe
 # Cells on sale
 rho                 <- 0.3                  # bid sensitivity to geographical closeness
 psi                 <- 50                   # bid sensitivity to unfilled demand
-min_land_price      <- 0.3                  # minimum offer in auction
+min_land_price      <- 0.3                  # minimum offer in auction # calibrar aqui
 wealth_share_bid    <- 0.1                  # share of liquid assets used for bids
 ud_mean_time        <- 5
+
+# Land grabbing
+P_target_LG         <- 0.05                 # probability that an eligible forest cell is targeted by a land grabber
+P_enf_LG            <- 0.1                  # per-period probability that a grabbed cell is detected
+T_grilagem          <- 3                    # number of periods needed to consolidate possession
+C_grilagem          <- 0.5                  # exogenous grabbing cost
+ray_landgrab        <- 2                    # radius used to compute expected local land price
+h_landgrabbing      <- 10                   # backward window of paid prices used in expectation formation
+T_embargo_LG        <- 50                   # embargo duration after failed grabbing
+
+# Market moratorium after deforestation (only active if flag_moratorium==1)
+moratorium_penalty      <- 0.50              # fraction of sales lost while punished (0.50 = sells 50% less)
+moratorium_length       <- 15                # number of periods the punishment lasts after a deforestation event
+moratorium_gain_horizon <- 1                 # gain horizon (periods): value of the NEW cell (proxy: mean profit per cell)
+moratorium_loss_horizon <- 1               # loss horizon (periods): value of the MARKET penalty (proxy: firm profit loss from sales cut). Usar sempre em função de 1. ex. se o gain horizon é 10, o loss horizon é 5. Usar o gain horizon 1 e o loss 0.5. (mais facil que modelar do zero)
 
 # Switching Behavior
 ray                 <- 2                    # ray of observation
@@ -89,13 +122,48 @@ deforestation_prob  <-  1
 forest_theta_gain   <-  0.05
 price_deforestation <-  0
 time_to_forest      <-  50
-def_rho             <-  0.1
+def_rho             <-  0.07 #era 0.1
+deforest_gain_window<-  1
+expected_gain_psi   <-  1 
+
+# Environmental enforcement (command-and-control) not used
+Prob_enforcement    <- 0.5
+T_enforcement       <- 10
+fine_share          <- 0.10
 
 # Climate shocks
 time_floods         <- 300
 var_flood           <- 0.2
 floods_no           <- 1
 shocked_cells       <- array(0,dim=c(floods_no,2)); colnames(shocked_cells)    <- c("row","col")  
+
+# --- Land types (only used if flag_land_types==1) ---
+
+# Shares of land types among INITIAL forest cells (world[,,1,p]==0). Must sum to 1.
+share_private        <-  0                       # type 1: private land
+share_nd             <-  0.5                     # type 2: public undesignated
+share_demarcated     <-  0.5                     # type 3: public demarcated
+
+# Type-specific fixed deforestation costs (incurred only if the firm clears)
+price_deforestation_private      <- 0
+price_deforestation_nd           <- 1
+price_deforestation_demarcated   <- 10
+
+# Type-specific enforcement: inspection probability (per period, within window)
+Prob_enf_private        <- 0.4
+Prob_enf_nd             <- 0.4
+Prob_enf_demarcated     <- 0.8
+
+# Type-specific enforcement window (periods after deforestation)
+T_enf_private           <- 3
+T_enf_nd                <- 3
+T_enf_demarcated        <- 10
+
+# Fine rule when flag_enforcement==1: fine as share of profit (t-1), truncated at 0
+fine_share_private      <- 0.25
+fine_share_nd           <- 0.25
+fine_share_demarcated   <- 0.5
+
 
 # insert cell coordinates for shocked cells (number of rows equal to floods_no)
 if(flag_shock_cell==1){
@@ -119,15 +187,18 @@ if(flag_climate==2){
     load("baseline_climate_demand.RData")
 }
 
-max_labor <- 0.5
-eps_wage  <- 0.10
+eps_wage <- 0.1
+
 
 # if deforestation policy is active
 if(flag_def_policy!=0){
     tresh_def_pol <- 0.1
 }
 
+# Taxation
 if(flag_conv_tax==1|flag_conv_tax==2|flag_conv_tax==3|flag_conv_tax==4|flag_conv_tax==5){
-    conv_tax <- 0.1
+    conv_tax <- 0.01
 }
 
+# Government budget
+phi <- 1       #Share of the budget going to the public lab

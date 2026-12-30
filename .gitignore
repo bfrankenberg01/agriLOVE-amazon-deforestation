@@ -48,4 +48,5 @@ po/*~
 # R package: bookdown caching files
 /*_files/
 
-
+figuras/
+figuras_2/

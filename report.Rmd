@@ -63,7 +63,7 @@ Transient set to `r transient`.
 ```{r, fig.asp=0.62}
 data %>% filter(time==1, mc==1) %>% 
     select(lat,lon, theta) %>%
-    na_if(0) %>%
+    mutate(theta=na_if(theta,0)) %>%
     ggplot(aes(lon,x+1-lat, fill=theta)) +
     geom_tile(color="white") +
     scale_fill_gradient(low="#f5f5f5", high="#a6611a", na.value = "#006d2c") +
@@ -180,8 +180,8 @@ Agricultural Type: `r round(cor_agri,2)`.
         ) %>% ungroup() %>% 
     mutate(
         variable = factor(variable,
-                          levels=c("demand", "excess_demand", "supply", "food_price", "forests", "wage", "innovators", "imitators", "bankrupt"),
-                          labels=c("Demand", "Excess Demand", "Supply", "Food Price", "Forests", "Wage", "Innovators", "Imitators", "Bankrupts")
+                          levels=c("demand", "excess_demand", "supply", "food_price", "forests", "wage", "innovators", "imitators", "bankrupt", "rK"),
+                          labels=c("Demand", "Excess Demand", "Supply", "Food Price", "Forests", "Wage", "Innovators", "Imitators", "Bankrupts", "Rental Price of Capital")
         )
     ) %>% 
     filter(time>transient) %>% 
@@ -518,5 +518,24 @@ tibble("Initial % Sustainable" = flag_agri_init,
 
 
 ```
+
+
+
+
+
+```{r, echo=FALSE, message=FALSE, warning=FALSE}
+# rK over time (mean over MCs if applicable)
+suppressPackageStartupMessages(library(dplyr))
+if (exists("data_t")) {
+  g_rK <- data_t %>%
+    group_by(time) %>%
+    summarise(rK = mean(rK, na.rm=TRUE)) %>%
+    ggplot(aes(x=time, y=rK)) + geom_line(size=1) +
+    labs(title = "Rental price of capital (rK) over time", x = "time", y = "rK")
+  print(g_rK)
+}
+```
+
+
 
 

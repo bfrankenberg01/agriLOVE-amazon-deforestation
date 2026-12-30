@@ -24,7 +24,7 @@ if(flag_central_forest==1){
     f_corn_col <- floor((y- ncol_forests)/2)                        # forest upper left corner row
     world[,,1,] <- -1
     world[(f_corn_row+1):(f_corn_row+nrow_forests),(f_corn_col+1):(f_corn_col+ncol_forests),1,] <- 0 # assign forest to the centered rectangle
-
+    
     init_land <- 1:(x*y-init_forest_n)
     world[,,1,][which(world[,,1,]!=0, arr.ind = T)] <- sample(init_land, (x*y-init_forest_n))
     
@@ -56,19 +56,108 @@ if(flag_central_forest==1){
         print("ERROR: Wrong producer initialization")
     }
 }
+
+
+# --- Environmental enforcement: initial forest set (t=1) ---
+if(exists("forest0_mask")){
+    forest0_mask[,,] <- (world[,,1,] == 0)
+}
+if(exists("last_deforest")){
+    last_deforest[,,] <- NA_integer_
+}
+
+# --- Land types (only for cells that are forest at t=1) ---
+# land_type codes:
+#   1 = private
+#   2 = public (non-designated)
+#   3 = public (demarcated)
+#
+# IMPORTANT: when flag_land_types == 0, land_type stays NA and the model behaves exactly
+# as the baseline (single deforestation cost + homogeneous enforcement).
+if(exists("land_type")){
+    land_type[,,] <- NA_integer_
+}
+
+if(exists("flag_land_types") && isTRUE(flag_land_types == 1)){
+    # Default shares if user did not define them in parameters.R
+    if(!exists("share_private"))     share_private     <- 1/3
+    if(!exists("share_nd"))          share_nd          <- 1/3
+    if(!exists("share_demarcated"))  share_demarcated  <- 1/3
     
+    share_sum <- share_private + share_nd + share_demarcated
+    if(!is.finite(share_sum) || abs(share_sum - 1) > 1e-8){
+        stop("ERROR: share_private + share_nd + share_demarcated must sum to 1.")
+    }
+    
+    for(pp in 1:mc){
+        forest_cells <- which(world[,,1,pp] == 0, arr.ind = TRUE)
+        nF <- nrow(forest_cells)
+        
+        if(nF > 0){
+            
+            forest_cells <- forest_cells[sample.int(nF), , drop = FALSE]
+            
+            # (B) Contagens exatas
+            n1 <- floor(share_private * nF)
+            n2 <- floor(share_nd      * nF)
+            n3 <- nF - n1 - n2
+            
+            types_draw <- sample(c(rep(1L,n1), rep(2L,n2), rep(3L,n3)))
+            
+            # (C) Atribuição 1-para-1 (pareada)
+            land_type[ forest_cells[,"row"] + (forest_cells[,"col"]-1) * dim(land_type)[1] + (pp-1) * prod(dim(land_type)[1:2]) ] <- types_draw
+            
+        }
+    }
+}
 
 #### Global Settings (equal along cells)
 
 profit[,,1,]                <- 0
-wealth[,,1,]                <- 120
+wealth[,,1,]                <- 300
 demand[1,]                  <- 225
 wage[1,]                    <- 1.5
 food_price[1,]              <- 13
+B_cap[1,]                    <- B_cap_init
+cap_unit_cost[1,]            <- wage[1,] / B_cap[1,]
+rK[1,]                       <- (1 + mu_cap) * cap_unit_cost[1,]
 L[,,1,]                     <- 0.5
 for(o in 1:dim(p_L)[1]){                                            # compute labor at producer level. Use the same value at cell and producer level
     p_L[o,1,] <- 0.5*sum(world[,,1,1]==o) 
 }
+
+K[,,1,]                     <- 0
+K_avail[,,1,]               <- 0
+K_desired[,,1,]             <- 0
+I_order[,,1,]               <- 0
+
+K_init_cell <- 0.5
+
+for(pp in 1:mc){
+    pos_non_forest <- which(world[,,1,pp] != 0, arr.ind = TRUE)
+    
+    if(nrow(pos_non_forest) > 0){
+        for(jj in 1:nrow(pos_non_forest)){
+            i0 <- pos_non_forest[jj,1]
+            k0 <- pos_non_forest[jj,2]
+            
+            K[i0,k0,1,pp]         <- K_init_cell
+            K_avail[i0,k0,1,pp]   <- K_init_cell
+            K_desired[i0,k0,1,pp] <- K_init_cell
+            I_order[i0,k0,1,pp]   <- 0
+        }
+    }
+}
+
+for(pp in 1:mc){
+    for(o in 1:dim(p_K)[1]){
+        p_K[o,1,pp]         <- sum(K[,,1,pp][world[,,1,pp] == o], na.rm = TRUE)
+        p_K_avail[o,1,pp]   <- p_K[o,1,pp]
+        p_K_desired[o,1,pp] <- p_K[o,1,pp]
+        p_I[o,1,pp]         <- 0
+    }
+}
+
 unshocked_price_land[,,1,]  <- price_conv
 
 # Randomize vintages
@@ -102,12 +191,12 @@ if(flag_clustered_agri!=1 & flag_clustered_agri!=2){                            
             RDint[non_forest_pos_init[j,1],non_forest_pos_init[j,2],1,]     <- 1
             sales[non_forest_pos_init[j,1],non_forest_pos_init[j,2],1,]     <- 5
             agri[non_forest_pos_init[j,1],non_forest_pos_init[j,2],1,]      <- sample(agri_init,1)
-            revenues[non_forest_pos_init[j,1],non_forest_pos_init[j,2],1,]  <- 5*food_price[1,1]
+            revenues[non_forest_pos_init[j,1],non_forest_pos_init[j,2],1,]  <- 5*food_price[1,1] 
         } else{ #need a different code if you have only one MC
             RDint[non_forest_pos_init[j,1],non_forest_pos_init[j,2],1,1]    <- 1
             sales[non_forest_pos_init[j,1],non_forest_pos_init[j,2],1,1]    <- 5
             agri[non_forest_pos_init[j,1],non_forest_pos_init[j,2],1,1]     <- sample(agri_init,1)
-            revenues[non_forest_pos_init[j,1],non_forest_pos_init[j,2],1,1] <- 5*food_price[1,1]
+            revenues[non_forest_pos_init[j,1],non_forest_pos_init[j,2],1,1] <- 5*food_price[1,1] 
         }
     }
 }else{ # non-random sustainable
@@ -131,19 +220,19 @@ if(flag_clustered_agri!=1 & flag_clustered_agri!=2){                            
         
         #create another vector for non-forest positions, this time ordered by column (sustainable goes in the south, not in the east)
         non_forest_agri_bycol <- non_forest_pos_init[order(non_forest_pos_init[,1],non_forest_pos_init[,2],decreasing=TRUE),]
-              
+        
         j <- 1
         for (j in 1:nrow(non_forest_agri_bycol)) {
             if(mc>1){
                 RDint[non_forest_agri_bycol[j,1],non_forest_agri_bycol[j,2],1,]     <- 1
                 sales[non_forest_agri_bycol[j,1],non_forest_agri_bycol[j,2],1,]     <- 5
                 agri[non_forest_agri_bycol[j,1],non_forest_agri_bycol[j,2],1,]      <- agri_init[j]
-                revenues[non_forest_agri_bycol[j,1],non_forest_agri_bycol[j,2],1,]  <- 5*food_price[1,1]
+                revenues[non_forest_agri_bycol[j,1],non_forest_agri_bycol[j,2],1,]  <- 5*food_price[1,1] 
             } else{ #need a different code if you have only one MC
                 RDint[non_forest_agri_bycol[j,1],non_forest_agri_bycol[j,2],1,1]    <- 1
                 sales[non_forest_agri_bycol[j,1],non_forest_agri_bycol[j,2],1,1]    <- 5
                 agri[non_forest_agri_bycol[j,1],non_forest_agri_bycol[j,2],1,1]     <- agri_init[j]
-                revenues[non_forest_agri_bycol[j,1],non_forest_agri_bycol[j,2],1,1] <- 5*food_price[1,1]
+                revenues[non_forest_agri_bycol[j,1],non_forest_agri_bycol[j,2],1,1] <- 5*food_price[1,1] 
             }
         }
     } else{                                                                         # central sustainable
@@ -184,7 +273,7 @@ if(flag_clustered_agri!=1 & flag_clustered_agri!=2){                            
         for(ci in 1:nrow(converter)){
             nf[nf[,1]==converter[ci,1],"priority"] <- converter[ci,2]
         }
-
+        
         non_forest_agri_bycol <- nf[order(nf[,3],nf[,2],decreasing=T),]
         
         j <- 1
@@ -193,12 +282,12 @@ if(flag_clustered_agri!=1 & flag_clustered_agri!=2){                            
                 RDint[non_forest_agri_bycol[j,1],non_forest_agri_bycol[j,2],1,]     <- 1
                 sales[non_forest_agri_bycol[j,1],non_forest_agri_bycol[j,2],1,]     <- 5
                 agri[non_forest_agri_bycol[j,1],non_forest_agri_bycol[j,2],1,]      <- agri_init[j]
-                revenues[non_forest_agri_bycol[j,1],non_forest_agri_bycol[j,2],1,]  <- 5*food_price[1,1]
+                revenues[non_forest_agri_bycol[j,1],non_forest_agri_bycol[j,2],1,]  <- 5*food_price[1,1] ; 
             } else{ #need a different code if you have only one MC
                 RDint[non_forest_agri_bycol[j,1],non_forest_agri_bycol[j,2],1,1]    <- 1
                 sales[non_forest_agri_bycol[j,1],non_forest_agri_bycol[j,2],1,1]    <- 5
                 agri[non_forest_agri_bycol[j,1],non_forest_agri_bycol[j,2],1,1]     <- agri_init[j]
-                revenues[non_forest_agri_bycol[j,1],non_forest_agri_bycol[j,2],1,1] <- 5*food_price[1,1]
+                revenues[non_forest_agri_bycol[j,1],non_forest_agri_bycol[j,2],1,1] <- 5*food_price[1,1] ; 
             }
         }
         
@@ -213,7 +302,8 @@ sust_pos_init  <- which(agri[,,1,1]==2, arr.ind = T)
 non_forest_pos_init <- cbind(non_forest_pos_init,agri[,,1,1][non_forest_pos_init])
 colnames(non_forest_pos_init)[3] <- "agri"
 
-#### Productivities 
+#### Productivities
+
 if(flag_prod==1){                                                                   # random initial productivity
     j <- 1
     for (j in 1:nrow(non_forest_pos_init)) {
@@ -352,3 +442,14 @@ if(flag_prod==4){                                                               
 
 #world[,,1,] <- readRDS("world_o.rds")
 #theta[,,1,] <- readRDS("theta_o.rds")
+
+
+# --- Land grabbing initialization ---
+grabbed_land[,,1,]    <- 0
+grab_age[,,1,]        <- 0
+lg_embargo[,,1,]      <- 0
+lg_embargo_age[,,1,]  <- 0
+cells_on_sale_LG[,,1] <- 0
+auction_paid_price[,,1] <- NA_real_
+auction_paid_n[1]     <- 0
+cells_on_sale_meta[,] <- 0

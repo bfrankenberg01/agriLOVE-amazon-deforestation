@@ -16,6 +16,7 @@ profit_tidy     <- melt(profit,     varnames = c("lat", "lon", "time", "mc"), va
 RDint_tidy      <- melt(RDint,      varnames = c("lat", "lon", "time", "mc"), value.name = "RDint")      %>% as_tibble()
 cost_tidy       <- melt(cost,       varnames = c("lat", "lon", "time", "mc"), value.name = "cost")       %>% as_tibble()
 L_tidy          <- melt(L,          varnames = c("lat", "lon", "time", "mc"), value.name = "L")          %>% as_tibble()
+K_tidy          <- melt(K,          varnames = c("lat", "lon", "time", "mc"), value.name = "K")          %>% as_tibble()
 output_tidy     <- melt(output,     varnames = c("lat", "lon", "time", "mc"), value.name = "output")     %>% as_tibble()
 pot_output_tidy <- melt(pot_output, varnames = c("lat", "lon", "time", "mc"), value.name = "pot_output") %>% as_tibble()
 sales_tidy      <- melt(sales,      varnames = c("lat", "lon", "time", "mc"), value.name = "sales")      %>% as_tibble()
@@ -30,7 +31,7 @@ gain_tidy       <- melt(gain,       varnames = c("lat", "lon", "time", "mc"), va
 unfilled_demand_tidy <- melt(unfilled_demand, varnames = c("lat", "lon", "time", "mc"), value.name = "unfilled_demand") %>% as_tibble()
 
 # put all tidy datasets into a list
-list_tidy <- list(world_tidy, profit_tidy, RDint_tidy, cost_tidy, L_tidy, output_tidy, 
+list_tidy <- list(world_tidy, profit_tidy, RDint_tidy, cost_tidy, L_tidy, K_tidy, output_tidy, 
                   pot_output_tidy, sales_tidy, wealth_tidy, revenues_tidy, tot_cost_tidy, theta_tidy,
                   agri_tidy, price_land_tidy, loss_tidy, gain_tidy, unfilled_demand_tidy)
 
@@ -53,15 +54,23 @@ bankrupt_tidy         <- melt(bankrupt,         varnames = c("time", "mc"), valu
 food_price_tidy       <- melt(food_price,       varnames = c("time", "mc"), value.name = "food_price")    %>% as_tibble() 
 demand_tidy           <- melt(demand,           varnames = c("time", "mc"), value.name = "demand")        %>% as_tibble() 
 wage_tidy             <- melt(wage,             varnames = c("time", "mc"), value.name = "wage")          %>% as_tibble()
+rK_tidy              <- melt(rK,               varnames = c('time','mc'), value.name = 'rK') %>% as_tibble()
+B_cap_tidy           <- melt(B_cap,            varnames = c('time','mc'), value.name = 'B_cap') %>% as_tibble()
+cap_profit_tidy      <- melt(cap_profit,       varnames = c('time','mc'), value.name = 'cap_profit') %>% as_tibble()
+cap_RD_tidy          <- melt(cap_RD,           varnames = c('time','mc'), value.name = 'cap_RD') %>% as_tibble()
+cap_invest_demand_tidy <- melt(cap_investment_demand, varnames = c('time','mc'), value.name = 'cap_investment_demand') %>% as_tibble()
 excess_demand_tidy    <- melt(excess_demand,    varnames = c("time", "mc"), value.name = "excess_demand") %>% as_tibble() 
 innovators_tidy       <- melt(innovators,       varnames = c("time", "mc"), value.name = "innovators")    %>% as_tibble()
 imitators_tidy        <- melt(imitators,        varnames = c("time", "mc"), value.name = "imitators")     %>% as_tibble()
 supply_tidy           <- melt(supply,           varnames = c("time", "mc"), value.name = "supply")        %>% as_tibble()
 forests_tidy          <- melt(forests,          varnames = c("time", "mc"), value.name = "forests")       %>% as_tibble()
+forest_gone_tidy       <- melt(forest_gone,        varnames = c("time", "mc"), value.name = "forest_gone")        %>% as_tibble()
+forest_gone_firms_tidy <- melt(forest_gone_firms,  varnames = c("time", "mc"), value.name = "forest_gone_firms")  %>% as_tibble()
+forest_gone_lg_tidy    <- melt(forest_gone_lg,     varnames = c("time", "mc"), value.name = "forest_gone_lg")     %>% as_tibble()
 
 # put all tidy datasets into a list
-list_tidy <- list(bankrupt_tidy, food_price_tidy, demand_tidy, wage_tidy, excess_demand_tidy,
-                  innovators_tidy, imitators_tidy, supply_tidy, forests_tidy)
+list_tidy <- list(bankrupt_tidy, food_price_tidy, demand_tidy, wage_tidy, rK_tidy, B_cap_tidy, cap_profit_tidy, cap_RD_tidy, cap_invest_demand_tidy, excess_demand_tidy,
+                  innovators_tidy, imitators_tidy, supply_tidy, forests_tidy, forest_gone_tidy, forest_gone_firms_tidy, forest_gone_lg_tidy)
 
 # dynamic merge components of the list
 data_t <- Reduce(
@@ -70,8 +79,8 @@ data_t <- Reduce(
 )
 
 # remove tidy datasets and list
-remove(bankrupt_tidy, food_price_tidy, demand_tidy, wage_tidy, excess_demand_tidy,
-       innovators_tidy, imitators_tidy, supply_tidy, forests_tidy, list_tidy)
+remove(bankrupt_tidy, food_price_tidy, demand_tidy, wage_tidy, rK_tidy, B_cap_tidy, cap_profit_tidy, cap_RD_tidy, cap_invest_demand_tidy, excess_demand_tidy,
+       innovators_tidy, imitators_tidy, supply_tidy, forests_tidy, forest_gone_tidy, forest_gone_firms_tidy, forest_gone_lg_tidy, list_tidy)
 
 ##### PRODUCER VARIABLES #####
 
