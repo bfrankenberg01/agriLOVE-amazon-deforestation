@@ -1,4 +1,4 @@
-# agriLOVE model: Amazon deforestation extension
+# AgriLOVE model: Amazon deforestation extension
 
 Code for the undergraduate thesis "Economic drivers of land use change in the
 Brazilian Amazon: An agent-based approach", by Bernardo de Carvalho Frankenberg
